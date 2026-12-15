@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lista da viagem — Curitiba → Uberlândia</title>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:20px 14px}
+  .wrap{max-width:640px;margin:0 auto}
+  h1{font-size:22px;margin:0 0 4px}
+  .sub{color:#8b949e;font-size:14px;margin-bottom:18px}
+  h2{font-size:17px;margin:22px 0 10px}
+  .row{display:flex;align-items:center;gap:10px;background:#161b22;border:1px solid #30363d;border-radius:10px;padding:11px 12px;margin-bottom:7px}
+  .row input[type=checkbox]{width:19px;height:19px;flex:none;accent-color:#2ea043}
+  .row .t{flex:1;font-size:15px;line-height:1.35}
+  .row.done .t{text-decoration:line-through;color:#8b949e}
+  .row button{border:none;background:none;color:#8b949e;font-size:16px;cursor:pointer}
+  .add{display:flex;gap:8px;margin-top:9px}
+  .add input{flex:1;min-width:0;padding:10px;border:1px solid #30363d;border-radius:10px;background:#161b22;color:#e6edf3;font-size:15px}
+  .add button{padding:10px 16px;border:none;border-radius:10px;background:#238636;color:#fff;font-size:15px;cursor:pointer}
+  .prog{color:#8b949e;font-size:14px;margin-top:16px}
+  .bar{height:8px;background:#21262d;border-radius:99px;overflow:hidden;margin-top:6px}
+  .bar div{height:100%;background:#2ea043;width:0;transition:width .3s}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>✈️ Viagem de sábado — Curitiba → Uberlândia</h1>
+  <div class="sub">Saída sexta 18/12 às 17h · voo sábado 19/12 às 5h · sem bagagem despachada</div>
+  <div id="list"></div>
+  <div class="add"><input id="new" placeholder="Adicionar item..."><button id="addBtn">Adicionar</button></div>
+  <h2>🎒 Na minha mochila</h2>
+  <div id="pack"></div>
+  <div class="add"><input id="newPack" placeholder="Item da mochila..."><button id="addPackBtn">Adicionar</button></div>
+  <div class="prog" id="prog"></div>
+  <div class="bar"><div id="barFill"></div></div>
+</div>
+<script>
+const KEY='lista-viagem-v1';
+const defaults={
+items:[
+"Pegar a identidade no Poupatempo (quarta 9h15)",
+"Check-in online do voo (quinta 17/12) e salvar os cartões de embarque",
+"Documentos: identidade/CNH dos adultos e documento da Aurora",
+"Mala de cabine dentro da franquia (2 malas de 12 kg + bolsas sob o assento)",
+"Carrinho dobrável da Aurora (vai sem custo)",
+"Fraldas, lenços, mamadeira e troca de roupa da Aurora na bolsa de mão",
+"Carregadores de celular e power bank",
+"Pagar Copel e SANEPAR antes de viajar",
+"Roupa de dormir e troca pra sexta à noite no pouso",
+"Fechar a casa: gás, janelas, lixo e geladeira",
+"Sexta 17h: sair do expediente direto pra Curitiba",
+"Sábado 2h30: sair do pouso pro aeroporto"
+].map(t=>({t,done:false})),
+pack:[]};
+let state;
+try{state=JSON.parse(localStorage.getItem(KEY))||defaults}catch(e){state=defaults}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+function section(elId,arr){
+  const el=document.getElementById(elId);el.innerHTML='';
+  arr.forEach((it,i)=>{
+    const r=document.createElement('div');r.className='row'+(it.done?' done':'');
+    const cb=document.createElement('input');cb.type='checkbox';cb.checked=it.done;
+    cb.onchange=()=>{arr[i].done=cb.checked;save();render()};
+    const t=document.createElement('div');t.className='t';t.textContent=it.t;
+    const del=document.createElement('button');del.textContent='✕';
+    del.onclick=()=>{arr.splice(i,1);save();render()};
+    r.append(cb,t,del);el.appendChild(r);
+  });
+}
+function render(){
+  section('list',state.items);section('pack',state.pack);
+  const all=state.items.concat(state.pack);
+  const done=all.filter(x=>x.done).length;
+  document.getElementById('prog').textContent=done+' de '+all.length+' itens prontos';
+  document.getElementById('barFill').style.width=(all.length?Math.round(done/all.length*100):0)+'%';
+}
+function addTo(arr,id){
+  const inp=document.getElementById(id);const v=inp.value.trim();if(!v)return;
+  arr.push({t:v,done:false});inp.value='';save();render();
+}
+document.getElementById('addBtn').onclick=()=>addTo(state.items,'new');
+document.getElementById('addPackBtn').onclick=()=>addTo(state.pack,'newPack');
+document.getElementById('new').addEventListener('keydown',e=>{if(e.key==='Enter')addTo(state.items,'new')});
+document.getElementById('newPack').addEventListener('keydown',e=>{if(e.key==='Enter')addTo(state.pack,'newPack')});
+render();
+</script>
+</body>
+</html>
