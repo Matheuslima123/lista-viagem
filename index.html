@@ -16,12 +16,17 @@
   .row input[type=checkbox]{width:19px;height:19px;flex:none;accent-color:#2ea043}
   .row .t{flex:1;font-size:15px;line-height:1.35}
   .row.done .t{text-decoration:line-through;color:#8b949e}
+  .row .tag{font-size:11px;color:#8b949e;border:1px solid #30363d;border-radius:99px;padding:2px 7px;flex:none}
+  .row button{border:none;background:none;color:#8b949e;font-size:16px;cursor:pointer;padding:2px 4px}
   .empty{color:#8b949e;font-size:14px;padding:4px 2px}
+  .add{display:flex;gap:8px;margin-top:9px}
+  .add input{flex:1;min-width:0;padding:10px;border:1px solid #30363d;border-radius:10px;background:#161b22;color:#e6edf3;font-size:15px}
+  .add button{padding:10px 16px;border:none;border-radius:10px;background:#238636;color:#fff;font-size:15px;cursor:pointer}
   .prog{color:#8b949e;font-size:14px;margin-top:16px}
   .bar{height:8px;background:#21262d;border-radius:99px;overflow:hidden;margin-top:6px}
   .bar div{height:100%;background:#2ea043;width:0;transition:width .3s}
   .note{color:#8b949e;font-size:13px;margin-top:18px;line-height:1.5}
-  button{padding:9px 14px;border:1px solid #30363d;border-radius:10px;background:#161b22;color:#e6edf3;font-size:14px;cursor:pointer;margin-top:12px}
+  #refresh{padding:9px 14px;border:1px solid #30363d;border-radius:10px;background:#161b22;color:#e6edf3;font-size:14px;cursor:pointer;margin-top:12px}
 </style>
 </head>
 <body>
@@ -30,42 +35,79 @@
   <div class="sub" id="subtitle"></div>
   <div class="meta" id="meta">Carregando a lista compartilhada…</div>
   <div id="list"></div>
+  <div class="add"><input id="new" placeholder="Adicionar item..."><button id="addBtn">Adicionar</button></div>
   <h2>🎒 Na minha mochila</h2>
   <div id="pack"></div>
+  <div class="add"><input id="newPack" placeholder="Item da mochila..."><button id="addPackBtn">Adicionar</button></div>
   <div class="prog" id="prog"></div>
   <div class="bar"><div id="barFill"></div></div>
   <button id="refresh">↻ Atualizar</button>
-  <div class="note">Esta página mostra a lista compartilhada do repositório. Pra adicionar ou marcar um item, peça pro seu Muse — ele atualiza a lista e a mudança aparece aqui pros dois.</div>
+  <div class="note">Os itens sem etiqueta são a lista compartilhada, atualizada pelos agentes. Itens com a etiqueta "neste aparelho" e as marcações feitas aqui ficam só neste celular — pra valer pros dois, peça pro seu Muse atualizar a lista.</div>
 </div>
 <script>
-function section(elId, arr){
-  const el=document.getElementById(elId); el.innerHTML='';
-  if(!arr.length){ el.innerHTML='<div class="empty">Nenhum item ainda.</div>'; return; }
-  arr.forEach(it=>{
-    const r=document.createElement('div'); r.className='row'+(it.done?' done':'');
-    const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=!!it.done; cb.disabled=true;
-    const t=document.createElement('div'); t.className='t'; t.textContent=it.t;
-    r.append(cb,t); el.appendChild(r);
+const KEY='lista-viagem-local-v1';
+let shared={itens:[],mochila:[]};
+let local;
+try{local=JSON.parse(localStorage.getItem(KEY))||{itens:[],mochila:[],done:{}}}catch(e){local={itens:[],mochila:[],done:{}}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(local))}catch(e){}}
+function merged(kind){
+  const base=(shared[kind]||[]).map(it=>({t:it.t,done:(it.t in local.done)?local.done[it.t]:!!it.done,local:false}));
+  const extra=(local[kind]||[]).map(it=>({t:it.t,done:!!it.done,local:true}));
+  return base.concat(extra);
+}
+function section(elId,kind){
+  const el=document.getElementById(elId);el.innerHTML='';
+  const arr=merged(kind);
+  if(!arr.length){el.innerHTML='<div class="empty">Nenhum item ainda.</div>';return;}
+  arr.forEach((it,i)=>{
+    const r=document.createElement('div');r.className='row'+(it.done?' done':'');
+    const cb=document.createElement('input');cb.type='checkbox';cb.checked=it.done;
+    cb.onchange=()=>{
+      if(it.local){local[kind][i-(shared[kind]||[]).length].done=cb.checked;}
+      else{local.done[it.t]=cb.checked;}
+      save();render();
+    };
+    const t=document.createElement('div');t.className='t';t.textContent=it.t;
+    r.append(cb,t);
+    if(it.local){
+      const tag=document.createElement('span');tag.className='tag';tag.textContent='neste aparelho';
+      const del=document.createElement('button');del.textContent='✕';
+      del.onclick=()=>{local[kind].splice(i-(shared[kind]||[]).length,1);save();render();};
+      r.append(tag,del);
+    }
+    el.appendChild(r);
   });
+}
+function render(){
+  section('list','itens');section('pack','mochila');
+  const all=merged('itens').concat(merged('mochila'));
+  const done=all.filter(x=>x.done).length;
+  document.getElementById('prog').textContent=done+' de '+all.length+' itens prontos';
+  document.getElementById('barFill').style.width=(all.length?Math.round(done/all.length*100):0)+'%';
 }
 async function load(){
   try{
     const res=await fetch('lista.json?v='+Date.now(),{cache:'no-store'});
-    if(!res.ok) throw new Error(res.status);
+    if(!res.ok)throw new Error(res.status);
     const d=await res.json();
+    shared={itens:d.itens||[],mochila:d.mochila||[]};
     document.getElementById('title').textContent=d.titulo||document.getElementById('title').textContent;
     document.getElementById('subtitle').textContent=d.subtitulo||'';
     const when=d.atualizado_em?new Date(d.atualizado_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
-    document.getElementById('meta').textContent='Última atualização: '+(when||'—')+(d.atualizado_por?' · '+d.atualizado_por:'');
-    section('list',d.itens||[]); section('pack',d.mochila||[]);
-    const all=(d.itens||[]).concat(d.mochila||[]);
-    const done=all.filter(x=>x.done).length;
-    document.getElementById('prog').textContent=done+' de '+all.length+' itens prontos';
-    document.getElementById('barFill').style.width=(all.length?Math.round(done/all.length*100):0)+'%';
+    document.getElementById('meta').textContent='Lista compartilhada · última atualização: '+(when||'—')+(d.atualizado_por?' · '+d.atualizado_por:'');
   }catch(e){
-    document.getElementById('meta').textContent='Não consegui carregar a lista agora. Toque em Atualizar.';
+    document.getElementById('meta').textContent='Não consegui carregar a lista compartilhada agora. Toque em Atualizar.';
   }
+  render();
 }
+function addTo(kind,id){
+  const inp=document.getElementById(id);const v=inp.value.trim();if(!v)return;
+  local[kind].push({t:v,done:false});inp.value='';save();render();
+}
+document.getElementById('addBtn').onclick=()=>addTo('itens','new');
+document.getElementById('addPackBtn').onclick=()=>addTo('mochila','newPack');
+document.getElementById('new').addEventListener('keydown',e=>{if(e.key==='Enter')addTo('itens','new')});
+document.getElementById('newPack').addEventListener('keydown',e=>{if(e.key==='Enter')addTo('mochila','newPack')});
 document.getElementById('refresh').onclick=load;
 load();
 </script>
